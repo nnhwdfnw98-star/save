@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>365*2 存錢 App</title>
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2489/2489756.png">
+    <style>
+        :root { --primary: #6c5ce7; --bg: #f4f7f6; --card: #ffffff; --success: #00b894; }
+        * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); margin: 0; padding: 15px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 500px; background: var(--card); padding: 20px; border-radius: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+        
+        /* 進度條 */
+        .progress-box { background: #eee; height: 12px; border-radius: 10px; margin: 20px 0; overflow: hidden; }
+        .progress-fill { background: linear-gradient(90deg, #a29bfe, var(--primary)); height: 100%; width: 0%; transition: 0.8s; }
+        
+        /* 數據卡片 */
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .card { background: var(--bg); padding: 15px; border-radius: 20px; text-align: center; }
+        .card span { font-size: 0.8em; color: #636e72; }
+        .card div { font-size: 1.4em; font-weight: bold; color: var(--primary); margin-top: 5px; }
+
+        /* 按鈕優化 (大尺寸適合手指點擊) */
+        button { border: none; padding: 18px; border-radius: 18px; font-weight: bold; font-size: 1em; width: 100%; margin-bottom: 12px; transition: 0.2s; cursor: pointer; }
+        .btn-draw { background: var(--primary); color: white; box-shadow: 0 5px 15px rgba(108, 92, 231, 0.3); }
+        .btn-month { background: white; color: var(--primary); border: 2px solid var(--primary); }
+        .btn-csv { background: #e1f5fe; color: #01579b; font-size: 0.9em; }
+        button:active { transform: scale(0.96); opacity: 0.8; }
+
+        /* 紀錄列表 */
+        .history { margin-top: 20px; max-height: 250px; overflow-y: auto; }
+        .item { display: flex; justify-content: space-between; padding: 12px; border-bottom: 1px solid #eee; font-size: 0.9em; }
+        .item-type { color: #636e72; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 style="text-align:center; margin: 10px 0;">💰 存錢大挑戰</h2>
+    
+    <div class="progress-box"><div id="bar" class="progress-fill"></div></div>
+    <div style="text-align:right; font-size: 0.8em; margin-top: -15px; color: var(--primary); font-weight: bold;" id="perc">0%</div>
+
+    <div class="grid">
+        <div class="card"><span>累計總額</span><div id="total">$ 0</div></div>
+        <div class="card"><span>剩餘次數</span><div id="left">730</div></div>
+    </div>
+
+    <button class="btn-draw" onclick="draw(1)">🎲 隨機抽籤 (今天)</button>
+    <button class="btn-month" onclick="drawMonth()">🏦 發薪日一次抽整月</button>
+    
+    <div style="display: flex; gap: 10px;">
+        <button class="btn-csv" onclick="exportCSV()">匯出紀錄</button>
+        <button class="btn-csv" style="background:#ffeaa7; color:#d63031;" onclick="reset()">重置</button>
+    </div>
+
+    <div class="history" id="history"></div>
+</div>
+
+<script>
+    let state = JSON.parse(localStorage.getItem('save_v3')) || { pool: [], history: [], total: 0 };
+
+    function initPool() {
+        if (state.pool.length === 0 && state.history.length === 0) {
+            for(let i=1; i<=365; i++) state.pool.push(i, i);
+            state.pool.sort(() => Math.random() - 0.5);
+        }
+        update();
+    }
+
+    function draw(count) {
+        if (state.pool.length < count) return alert("沒籤啦！");
+        if (window.navigator.vibrate) window.navigator.vibrate(60); // 觸覺回饋
+        
+        let sum = 0;
+        for(let i=0; i<count; i++) sum += state.pool.splice(Math.floor(Math.random()*state.pool.length), 1)[0];
+        
+        state.history.unshift({ date: new Date().toLocaleDateString(), amt: sum });
+        state.total += sum;
+        save();
+    }
+
+    function drawMonth() {
+        const d = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+        if(confirm(`確定要一次抽取本月 ${d} 天的金額嗎？`)) draw(d);
+    }
+
+    function save() {
+        localStorage.setItem('save_v3', JSON.stringify(state));
+        update();
+    }
+
+    function update() {
+        document.getElementById('total').innerText = `$${state.total.toLocaleString()}`;
+        document.getElementById('left').innerText = state.pool.length;
+        const p = ((730 - state.pool.length) / 730 * 100).toFixed(1);
+        document.getElementById('bar').style.width = p + "%";
+        document.getElementById('perc').innerText = p + "%";
+        document.getElementById('history').innerHTML = state.history.map(h => `
+            <div class="item">
+                <span>${h.date}</span>
+                <strong>$${h.amt.toLocaleString()}</strong>
+            </div>
+        `).join('');
+    }
+
+    function exportCSV() {
+        let csv = "日期,金額\n" + state.history.map(h => `${h.date},${h.amt}`).join("\n");
+        const blob = new Blob(["\ufeff" + csv], { type: 'text/csv' });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "save.csv";
+        a.click();
+    }
+
+    function reset() { if(confirm("確定歸零？")) { localStorage.clear(); location.reload(); } }
+
+    initPool();
+</script>
+</body>
+</html>
